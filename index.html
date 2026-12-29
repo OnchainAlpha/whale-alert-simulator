@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Set a dollar threshold for eight fictional token transfers. Compare each transfer with the cutoff and see exactly which movements would trigger a whale alert."
+    />
+    <title>Whale alert simulator | Onchain Bureau</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script src="model.js"></script>
+    <style>
+      .row,
+      .controls,
+      .choice {
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .choice {
+        gap: 4px;
+      }
+      button {
+        padding: 7px 14px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .number {
+        color: var(--accent);
+        margin: 8px 0;
+      }
+      .warm {
+        color: var(--warm);
+      }
+      article,
+      .result {
+        overflow-wrap: anywhere;
+      }
+      article h2 {
+        margin-bottom: 4px;
+      }
+      .track {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .track .bar {
+        flex: 1;
+      }
+      .track b {
+        display: block;
+      }
+      .track span:last-child {
+        font: 14px var(--mono);
+        text-align: right;
+      }
+      @media (max-width: 810px) {
+        .controls > * {
+          order: 0 !important;
+        }
+        .controls input[type="range"] {
+          flex-basis: 100%;
+        }
+        .choice button {
+          padding: 6px 10px;
+        }
+      }
+      .track span:first-child {
+        font: 13px var(--mono);
+        color: var(--subtle);
+      }
+      .track span:last-child {
+        min-width: 5ch;
+      }
+      #bars .bar {
+        position: relative;
+        overflow: visible;
+      }
+      #bars .bar::after {
+        content: "";
+        position: absolute;
+        left: var(--cutoff);
+        top: -4px;
+        bottom: -4px;
+        border-left: 2px solid var(--warm);
+      }
+      #hits {
+        margin-top: 16px;
+      }
+      #hits .row {
+        padding: 7px 0;
+        border-top: 1px solid var(--line);
+        font-size: 15px;
+        gap: 6px;
+      }
+      #hits strong {
+        color: var(--accent);
+      }
+      @media (max-width: 440px) {
+        #hits .row {
+          font-size: 14px;
+        }
+        .controls output {
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="https://onchainbureau.com/">
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 16 16"
+            width="32"
+            height="32"
+          >
+            <rect width="16" height="16" fill="#07090B" />
+            <path
+              fill="#F3F2ED"
+              d="M8,2L10.25,2C11.955,2 13,3.045 13,4.75L13,6.25L11.75,7.5L14,9L14,11.25C14,12.955 12.955,14 11.25,14L8,14ZM4.75,2L6,2L6,14L4.75,14C3.045,14 2,12.955 2,11.25L2,4.75C2,3.045 3.045,2 4.75,2Z"
+            />
+          </svg>
+          Onchain Bureau</a
+        ><span class="tag">Transfer alerts / Demo</span>
+      </header>
+      <h1>Which transfers <em>trigger an alert?</em></h1>
+      <p class="lead">
+        Set a dollar threshold for eight fictional token transfers. Compare each transfer with the
+        cutoff and see exactly which movements would trigger a whale alert.
+      </p>
+      <noscript>Turn on JavaScript to try this example.</noscript>
+      <div class="controls">
+        <label for="threshold">Alert at or above</label
+        ><input id="threshold" type="range" min="50000" max="1250000" step="50000" value="500000" />
+        <output id="amount" for="threshold"></output
+        ><label><input type="checkbox" id="exchange" />Only to Exchange</label>
+      </div>
+      <div class="grid">
+        <article>
+          <div class="row">
+            <h2>Transfer sizes</h2>
+            <span class="tag">USD · thousands</span>
+          </div>
+          <div id="bars"></div>
+          <p class="math">Vertical line = alert threshold</p>
+        </article>
+        <article>
+          <div class="row">
+            <h2>Alert log</h2>
+            <span class="tag">Local replay</span>
+          </div>
+          <div id="total" class="number"></div>
+          <p>Combined value of matching transfers</p>
+          <div id="hits"></div>
+        </article>
+      </div>
+      <p class="result" id="result" role="status"></p>
+      <p class="note">
+        All amounts and labels are fictional. A transfer alone cannot establish who controls a
+        wallet or why tokens moved. Alerts appear only on this page. No notifications are sent.
+      </p>
+    </main>
+    <footer>
+      <p>
+        Want the rest of the code?
+        <a href="mailto:info@onchainbureau.com?subject=GitHub%20%2F%20whale-alert-simulator"
+          >Email Onchain Bureau</a
+        >
+        or ask about joining <a href="https://t.me/web3bdhub">Web3 BD Hub</a> by referral.
+      </p>
+      <a href="https://onchainbureau.com/research/market-replay">Explore market replay ↗</a>
+    </footer>
+    <script>
+      const get = (id) => document.getElementById(id);
+      function element(tag, text = "", className = "") {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = className;
+        return node;
+      }
+      function track(parent, label, value, width, color = "var(--accent)") {
+        const row = element("div", "", "track"),
+          bar = element("div", "", "bar"),
+          fill = element("b");
+        fill.style.width = width + "%";
+        fill.style.background = color;
+        bar.setAttribute("aria-hidden", "true");
+        bar.append(fill);
+        row.append(element("span", label), bar, element("span", value));
+        parent.append(row);
+      }
+      const tape = sampleTape();
+      const usd = (value) => "$" + value.toLocaleString("en-US");
+      function render() {
+        const threshold = Number(get("threshold").value);
+        const { matches, total } = scanTransfers(tape, threshold, get("exchange").checked);
+        get("amount").value = usd(threshold);
+        get("bars").style.setProperty("--cutoff", (100 * threshold) / 1250000 + "%");
+        get("bars").replaceChildren();
+        for (const row of tape)
+          track(
+            get("bars"),
+            row.time,
+            (row.usd / 1000).toLocaleString("en-US"),
+            (100 * row.usd) / 1250000,
+            matches.includes(row) ? "var(--accent)" : "#50646d",
+          );
+        get("total").textContent = usd(total);
+        get("hits").replaceChildren();
+        for (const row of matches) {
+          const line = element("div", "", "row");
+          line.append(
+            element("span", row.time + " · " + row.from + " → " + row.to),
+            element("strong", usd(row.usd)),
+          );
+          get("hits").append(line);
+        }
+        if (!matches.length)
+          get("hits").append(
+            element(
+              "p",
+              "No transfers match. Lower the threshold or widen the destination filter.",
+            ),
+          );
+        get("result").textContent =
+          matches.length +
+          (matches.length === 1 ? " alert" : " alerts") +
+          " from " +
+          tape.length +
+          " transfers at or above " +
+          usd(threshold) +
+          (get("exchange").checked ? " going to Exchange." : ".");
+      }
+      get("threshold").oninput = get("exchange").onchange = render;
+      render();
+    </script>
+  </body>
+</html>
